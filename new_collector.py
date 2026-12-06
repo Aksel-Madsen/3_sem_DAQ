@@ -25,13 +25,12 @@ file = open(path, "a", newline="")
 writer = csv.writer(file)
  
 # Spørg hvad den mindste og største strøm til spolen skal være
-I_0 = float(input("Lower Current limit "))
-I_1 = float(input("Upper Current limit "))
+I_1 = float(input("Plus / minus Current limit: "))
 # Spørg hvor mange datapunkter man ønsker
-N = int(input("Number of points "))
+N = int(input("Number of points: "))
 
 # Lav et lineært rum mellem de to grænser for strømmen
-I_space = numpy.linspace(I_0, I_1, N)
+I_space = numpy.linspace(0, I_1, N)
 # Læg negative værdier til det rum
 I_space = numpy.concatenate((I_space, I_space[-2::-1]))
 
