@@ -28,7 +28,8 @@ writer = csv.writer(file)
 I_1 = float(input("Plus / minus Current limit: "))
 # Spørg hvor mange datapunkter man ønsker
 N = int(input("Number of points: "))
-
+# Linearity constant between coil current and magnetic field
+H_constant = 720.23
 # Lav et lineært rum mellem de to grænser for strømmen
 I_space = numpy.linspace(0, I_1, N)
 # Læg negative værdier til det rum
@@ -73,7 +74,7 @@ with eaps2k('COM4') as ps:
     for I in I_space:
         print(I)
         I_actual = set_current(ps, float(I))
-        H_y = I_actual*150*0.7155/0.1975
+        H_y = I_actual*H_constant
 
         # Læs fra Keithley, gem værdien som "sig"
         sig = float(k.query(":READ?"))
@@ -91,7 +92,7 @@ with eaps2k('COM4') as ps:
     for I in I_space[1:]:
         print(I)
         I_actual = set_current(ps, float(I))
-        H_y = I_actual*150*0.7155/0.1975
+        H_y = I_actual*H_constant
 
         # Læs fra Keithley
         sig = float(k.query(":READ?"))
