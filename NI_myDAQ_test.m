@@ -1,8 +1,10 @@
 %% Load data file
-data = readmatrix("data\test_1.csv");
-I_L = abs((data(:, 1)));
+data = readmatrix("data\1_30_2.csv");
+I_L = (data(:, 1));
 H_y = (data(:, 2));
-sig = abs((data(:, 3)));
+sig = (data(:, 3));
+sig = sig - sig(1);
+
 % Palette (SDU)
 accent0   = [224 126  60]/255;   % #E07E3C – SDU orange (data)
 accent1   = [221 203 164]/255;   % #DDCBA4 – SDU beige (grid, line)
@@ -17,19 +19,18 @@ hold off
 styleAxes(gca, textColor, subColor, accent1)
 title('HMC1021')
 subtitle('Sensor signal vs. coil current')
-xlabel('Coil current  [A]')
-ylabel('Signal  [V]')
+xlabel('Coil current [A]')
+ylabel('Signal [V]')
 %% Figure 2
 figure('Color', 'w', 'Position', [150 150 1000 620])
 plot(H_y, sig, 'Color', accent1, 'LineWidth', 2.5)
 hold on
-scatter(H_y, sig, 70, accent0, 'filled', 'MarkerEdgeColor', 'w')
 hold off
 styleAxes(gca, textColor, subColor, accent1)
-title('HMC1021')
+title('Sensor 1 (Reference)')
 subtitle('Sensor signal vs. applied field (calculated from coil current)')
-xlabel('H_y  [A/m]')
-ylabel('Signal  [V]')
+xlabel('H [A/m]')
+ylabel('V_{out} [V]')
 %% Style-funktion
 function styleAxes(ax, textColor, subColor, gridColor)
 set(ax, 'FontName', 'Helvetica', 'FontSize', 15, ...
