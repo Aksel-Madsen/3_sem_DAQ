@@ -11,7 +11,7 @@ textColor = [0.15 0.15 0.17];    % titles
 subColor  = [0.45 0.45 0.48];    % labels, ticks, subtitle
 %% For the single strip H and rho
 figure('Color', 'w', 'Position', [100 100 1000 620])
-plot(H, rho, 'Color', accent1, 'LineWidth', 2.5)
+plot(H, rho, 'Color', accent0, 'LineWidth', 2.5)
 hold on
 hold off
 styleAxes(gca, textColor, subColor, accent1)
