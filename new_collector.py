@@ -56,7 +56,7 @@ k.write(":SENS:VOLT:NPLC 10")      # Langsomste mode; 200ms pr måling
 k.write(":FORM:ELEM VOLT")
 k.write(":OUTP ON")
 
-SETTLE_DELAY = 0.35  # tid til strømmen kan indsvinge i spolen (induktiv belastning)
+SETTLE_DELAY = 0.1  # tid til strømmen kan indsvinge i spolen (induktiv belastning)
 
 def set_current(ps, target):
     ps.set_current(target)
