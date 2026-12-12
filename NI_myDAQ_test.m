@@ -1,5 +1,5 @@
 %% Load data file
-data = readmatrix("data\1_30_2.csv");
+data = readmatrix("data/3_30_2.csv");
 I_L = (data(:, 1));
 H_y = (data(:, 2));
 sig = (data(:, 3));
@@ -25,6 +25,7 @@ ylabel('Signal [V]')
 figure('Color', 'w', 'Position', [150 150 1000 620])
 plot(H_y, sig, 'Color', accent1, 'LineWidth', 2.5)
 hold on
+scatter(H_y, sig, 70, accent0, 'filled', 'MarkerEdgeColor', 'w')
 hold off
 styleAxes(gca, textColor, subColor, accent1)
 title('Sensor 1 (Reference)')

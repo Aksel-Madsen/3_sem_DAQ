@@ -1,7 +1,8 @@
 %% Load data file
-data = readmatrix("data/plain_strip_rho.csv");
+data = readmatrix("data/barber_pole_rho.csv");
 H = (data(:, 1));
-rho = (data(:, 2));
+rho_plus = (data(:, 2));
+rho_minus = (data(:, 3));
 
 
 % Palette (SDU)
@@ -11,10 +12,15 @@ textColor = [0.15 0.15 0.17];    % titles
 subColor  = [0.45 0.45 0.48];    % labels, ticks, subtitle
 %% For the single strip H and rho
 figure('Color', 'w', 'Position', [100 100 1000 620])
-plot(H, rho, 'Color', accent0, 'LineWidth', 2.5)
 hold on
+plot(H, rho_plus, 'Color', accent0, 'LineWidth', 2.5)
+plot(H, rho_minus, 'Color', accent1, 'LineWidth', 2.5)
 hold off
+legend('$\rho_+(H)$', '$\rho_-(H)$', ...
+    'Location', 'northwest', 'FontSize', 20, 'TextColor', textColor, ...
+    'Box', 'on', 'EdgeColor', accent1, 'Color', 'w', 'Interpreter', 'latex')
 styleAxes(gca, textColor, subColor, accent1)
+xlim([-1.2 1.2])
 title('Strip without barber poles')
 subtitle('$\rho(H) = \rho_\perp + \Delta\rho\,\left(1 - (H/H_0)^2\right)$', ...
     'Interpreter', 'latex')
