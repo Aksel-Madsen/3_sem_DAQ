@@ -1,0 +1,219 @@
+% Created 2026-12-12 lør 12:27
+% Intended LaTeX compiler: pdflatex
+\documentclass[11pt]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{longtable}
+\usepackage{wrapfig}
+\usepackage{rotating}
+\usepackage[normalem]{ulem}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{capt-of}
+\usepackage{hyperref}
+\author{Claude}
+\date{2026-12-12}
+\title{Running DAQ\textsubscript{keithley} on Linux / NixOS}
+\hypersetup{
+ pdfauthor={Claude},
+ pdftitle={Running DAQ\textsubscript{keithley} on Linux / NixOS},
+ pdfkeywords={},
+ pdfsubject={},
+ pdfcreator={},
+ pdflang={English}}
+\begin{document}
+
+\maketitle
+\tableofcontents
+
+Breakdown by hardware device in this repo, with exact nixpkgs package
+names (confirmed via \texttt{nix-env -qaP} against the current channel).
+\section{Keithley 2400 via NI GPIB-USB-HS}
+\label{sec:org530a9a5}
+
+Files: \texttt{keithley.py}, \texttt{new\_collector.py}, \texttt{single\_data\_point.py}
+
+Currently relies on Windows-only NI-488.2 + NI-VISA. On Linux/NixOS,
+replace both with the open-source stack:
+
+\begin{itemize}
+\item \textbf{Kernel module} -- \texttt{linuxKernel.packages.<kernel>.linux-gpib}
+(driver \texttt{ni\_usb\_gpib.ko}, no firmware needed for genuine HS/HS+
+adapters)
+\item \textbf{Userspace lib} -- \texttt{linux-gpib} (= \texttt{linux-gpib-user})
+\item \textbf{Python glue} -- \texttt{python3xxPackages.gpib-ctypes}, plus \texttt{pyvisa} +
+\texttt{pyvisa-py} (pure-Python VISA, replaces NI-VISA)
+\end{itemize}
+
+\begin{verbatim}
+boot.extraModulePackages = [ config.boot.kernelPackages.linux-gpib ];
+environment.systemPackages = [ pkgs.linux-gpib ];
+users.users.<you>.extraGroups = [ "dialout" ];  # GPIB device node perms
+\end{verbatim}
+
+Then \texttt{/etc/gpib.conf} needs \texttt{board\_type = "ni\_usb\_b"}, and on the
+pip side: \texttt{pyvisa pyvisa-py gpib-ctypes}. pyvisa-py auto-detects
+gpib-ctypes and will resolve \texttt{GPIB0::24::INSTR} without any NI
+driver.
+
+\begin{quote}
+\textbf{Caveat} from the linux-gpib docs: cheap NI GPIB-USB-HS \textbf{clones} work
+on Windows but generally don't work with linux-gpib -- worth
+confirming yours is genuine NI hardware before investing time here.
+\end{quote}
+\section{EA PS 2000B power supply}
+\label{sec:org31f6f9b}
+
+Files: \texttt{power\_supply.py}, used in \texttt{new\_collector*.py}
+
+No special driver needed -- the EA USB adapter is FTDI-based, and
+\texttt{ftdi\_sio} is already in the mainline Linux kernel. You just need:
+
+\begin{itemize}
+\item The user in the \texttt{dialout} group (or a udev rule) for \texttt{/dev/ttyUSB*}
+access
+\item \texttt{eaps2000} + \texttt{pyserial} from pip -- these are pure pyserial
+wrappers, no Windows API calls
+\end{itemize}
+
+Only code change needed: swap \texttt{'COM4'} for the actual
+\texttt{/dev/ttyUSB0}-style path (check with \texttt{ls /dev/ttyUSB*} after
+plugging in, or pin it via a udev rule).
+\section{Gaussmeter}
+\label{sec:org500392a}
+
+File: \texttt{gauss\_meter.py}
+
+Same story as the power supply: plain pyserial, works out of the
+box on Linux once the port string is fixed and the user has
+\texttt{dialout} permissions.
+\section{NI myDAQ -- likely a dead end}
+\label{sec:org2906379}
+
+File: \texttt{test\_myDAQ.py}
+
+This one doesn't have a good path. \texttt{nidaqmx}-python itself installs
+fine on Linux, but NI's own driver support explicitly \textbf{excludes all
+USB-based DAQmx devices except USB cDAQ} on Linux -- and myDAQ is
+USB-based. There's no official or community workaround equivalent to
+linux-gpib for this. Practically your options are: keep a Windows
+machine/VM for just the myDAQ step, or swap myDAQ out for a
+Linux-supported acquisition path (e.g. a sound-card/ADC-based
+approach) for that part of the pipeline.
+\section{Minor portability fix (not a driver issue, but blocks execution)}
+\label{sec:orgaaf2ea0}
+
+\texttt{new\_collector.py} / \texttt{test\_myDAQ.py} hardcode \texttt{"\textbackslash{}\textbackslash{}data"} (Windows
+path separator) -- use \texttt{os.path.join(script\_dir, "data")} instead so
+it works on Linux.
+\section{MATLAB files}
+\label{sec:orgfcc40e4}
+
+\texttt{single\_plotter*.m}, \texttt{double\_plotter.m}, \texttt{calibration.m} only do CSV
+plotting/analysis -- no instrument I/O, so they need nothing beyond
+MATLAB itself being installed on Linux (which NixOS can do via the
+unfree MATLAB installer, separately licensed).
+\section{Sources}
+\label{sec:org954200d}
+
+\begin{itemize}
+\item \href{https://linux-gpib.sourceforge.io/doc\_html/supported-hardware.html}{Supported Hardware -- linux-gpib}
+\item \href{https://github.com/coolshou/linux-gpib}{linux-gpib GitHub (driver/module details)}
+\item \href{https://github.com/ni/nidaqmx-python/issues/122}{ni/nidaqmx-python Linux USB limitation discussion}
+\item \href{https://gist.github.com/ochococo/8362414fff28fa593bc8f368ba94d46a}{National Instruments GPIB-USB-HS via PyVISA on Ubuntu}
+\item \href{https://d.lij.uno/linux-pyvisa-v1.html}{Lijun -- Control Lab Instruments with PyVISA on Linux}
+\end{itemize}
+\section{Exact changes for /etc/nixos/configuration.nix}
+\label{sec:org4602f8a}
+
+Checked against your actual file. Your kernel is 6.18 and
+\texttt{config.boot.kernelPackages} already resolves to
+\texttt{linuxKernel.packages.linux\_6\_18}, which has a \texttt{linux-gpib} module
+(confirmed via \texttt{nix-env -qaP}), so \texttt{config.boot.kernelPackages.linux-gpib}
+below is correct as-is -- no need to pin a kernel package explicitly.
+
+\begin{enumerate}
+\item Add a GPIB kernel module line (new top-level key, put it anywhere
+before the closing brace, e.g. right after the \texttt{boot.loader} block):
+\end{enumerate}
+
+\begin{verbatim}
+boot.extraModulePackages = [ config.boot.kernelPackages.linux-gpib ];
+\end{verbatim}
+
+\begin{enumerate}
+\item Add \texttt{dialout} to your user's groups (line 64) -- needed for both
+the GPIB USB device node and the \texttt{/dev/ttyUSB*} serial devices:
+\end{enumerate}
+
+\begin{verbatim}
+extraGroups = [ "networkmanager" "wheel" "dialout" ];
+\end{verbatim}
+
+\begin{enumerate}
+\item Add \texttt{linux-gpib} (userspace lib + \texttt{gpib\_config} tool) to
+\texttt{environment.systemPackages} (around line 74, next to the other
+top-level packages, not inside the \texttt{python3.withPackages} call):
+\end{enumerate}
+
+\begin{verbatim}
+linux-gpib
+\end{verbatim}
+
+\begin{enumerate}
+\item Extend the existing \texttt{python3.withPackages} block (lines 107-111)
+with the four Python packages confirmed in nixpkgs:
+\end{enumerate}
+
+\begin{verbatim}
+(python3.withPackages (python-pkgs: with python-pkgs; [
+  pandas
+  requests
+  matplotlib
+  pyserial
+  pyvisa
+  pyvisa-py
+  gpib-ctypes
+]))
+\end{verbatim}
+
+\begin{enumerate}
+\item Write \texttt{/etc/gpib.conf} declaratively (new top-level key, anywhere
+at the top level of the config):
+\end{enumerate}
+
+\begin{verbatim}
+environment.etc."gpib.conf".text = ''
+  interface {
+    minor = 0
+    board_type = "ni_usb_b"
+    name = "gpib0"
+  }
+'';
+\end{verbatim}
+
+After adding all of the above, run \texttt{sudo nixos-rebuild switch}, then
+log out/in (or reboot) so the \texttt{dialout} group membership takes
+effect, and plug in both USB devices before checking \texttt{ls /dev/ttyUSB*}
+and \texttt{gpib\_config -v}.
+\subsection{Not expressible in configuration.nix: \texttt{eaps2000}}
+\label{sec:orgc2a7b49}
+
+Unlike the other four Python packages, \texttt{eaps2000} is \textbf{not} in
+nixpkgs (confirmed -- no hits in \texttt{nix-env -qaP '.*eaps.*'}). It's a
+small pure-pyserial wrapper with no compiled parts, so the simplest
+route is a venv rather than writing a Nix derivation for it:
+
+\begin{verbatim}
+python3 -m venv ~/.venvs/daq --system-site-packages
+source ~/.venvs/daq/bin/activate
+pip install eaps2000
+\end{verbatim}
+
+\texttt{-{}-{}system-site-packages} lets the venv see the \texttt{pyserial=/=pyvisa=/
+=gpib-ctypes} installed via \texttt{configuration.nix} above, so only
+\texttt{eaps2000} itself needs to come from pip. Run \texttt{new\_collector.py}
+with that venv's Python.
+\end{document}

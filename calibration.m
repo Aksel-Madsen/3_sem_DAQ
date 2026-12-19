@@ -1,5 +1,5 @@
 %% Load data file
-data = readmatrix("data_calibration\calibration.csv");
+data = readmatrix("data_calibration/calibration.csv");
 I = abs((data(:, 1)));
 H = (data(:, 2));
 H = H - H(1);

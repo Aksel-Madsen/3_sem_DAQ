@@ -1,0 +1,176 @@
+#+TITLE: Running DAQ_keithley on Linux / NixOS
+#+AUTHOR: Claude
+#+DATE: 2026-12-12
+
+Breakdown by hardware device in this repo, with exact nixpkgs package
+names (confirmed via =nix-env -qaP= against the current channel).
+
+* Keithley 2400 via NI GPIB-USB-HS
+
+Files: =keithley.py=, =new_collector.py=, =single_data_point.py=
+
+Currently relies on Windows-only NI-488.2 + NI-VISA. On Linux/NixOS,
+replace both with the open-source stack:
+
+- *Kernel module* -- =linuxKernel.packages.<kernel>.linux-gpib=
+  (driver =ni_usb_gpib.ko=, no firmware needed for genuine HS/HS+
+  adapters)
+- *Userspace lib* -- =linux-gpib= (= =linux-gpib-user=)
+- *Python glue* -- =python3xxPackages.gpib-ctypes=, plus =pyvisa= +
+  =pyvisa-py= (pure-Python VISA, replaces NI-VISA)
+
+#+begin_src nix
+boot.extraModulePackages = [ config.boot.kernelPackages.linux-gpib ];
+environment.systemPackages = [ pkgs.linux-gpib ];
+users.users.<you>.extraGroups = [ "dialout" ];  # GPIB device node perms
+#+end_src
+
+Then =/etc/gpib.conf= needs =board_type = "ni_usb_b"=, and on the
+pip side: =pyvisa pyvisa-py gpib-ctypes=. pyvisa-py auto-detects
+gpib-ctypes and will resolve =GPIB0::24::INSTR= without any NI
+driver.
+
+#+begin_quote
+*Caveat* from the linux-gpib docs: cheap NI GPIB-USB-HS *clones* work
+on Windows but generally don't work with linux-gpib -- worth
+confirming yours is genuine NI hardware before investing time here.
+#+end_quote
+
+* EA PS 2000B power supply
+
+Files: =power_supply.py=, used in =new_collector*.py=
+
+No special driver needed -- the EA USB adapter is FTDI-based, and
+=ftdi_sio= is already in the mainline Linux kernel. You just need:
+
+- The user in the =dialout= group (or a udev rule) for =/dev/ttyUSB*=
+  access
+- =eaps2000= + =pyserial= from pip -- these are pure pyserial
+  wrappers, no Windows API calls
+
+Only code change needed: swap ='COM4'= for the actual
+=/dev/ttyUSB0=-style path (check with =ls /dev/ttyUSB*= after
+plugging in, or pin it via a udev rule).
+
+* Gaussmeter
+
+File: =gauss_meter.py=
+
+Same story as the power supply: plain pyserial, works out of the
+box on Linux once the port string is fixed and the user has
+=dialout= permissions.
+
+* NI myDAQ -- likely a dead end
+
+File: =test_myDAQ.py=
+
+This one doesn't have a good path. =nidaqmx=-python itself installs
+fine on Linux, but NI's own driver support explicitly *excludes all
+USB-based DAQmx devices except USB cDAQ* on Linux -- and myDAQ is
+USB-based. There's no official or community workaround equivalent to
+linux-gpib for this. Practically your options are: keep a Windows
+machine/VM for just the myDAQ step, or swap myDAQ out for a
+Linux-supported acquisition path (e.g. a sound-card/ADC-based
+approach) for that part of the pipeline.
+
+* Minor portability fix (not a driver issue, but blocks execution)
+
+=new_collector.py= / =test_myDAQ.py= hardcode ="\\data"= (Windows
+path separator) -- use =os.path.join(script_dir, "data")= instead so
+it works on Linux.
+
+* MATLAB files
+
+=single_plotter*.m=, =double_plotter.m=, =calibration.m= only do CSV
+plotting/analysis -- no instrument I/O, so they need nothing beyond
+MATLAB itself being installed on Linux (which NixOS can do via the
+unfree MATLAB installer, separately licensed).
+
+* Sources
+
+- [[https://linux-gpib.sourceforge.io/doc_html/supported-hardware.html][Supported Hardware -- linux-gpib]]
+- [[https://github.com/coolshou/linux-gpib][linux-gpib GitHub (driver/module details)]]
+- [[https://github.com/ni/nidaqmx-python/issues/122][ni/nidaqmx-python Linux USB limitation discussion]]
+- [[https://gist.github.com/ochococo/8362414fff28fa593bc8f368ba94d46a][National Instruments GPIB-USB-HS via PyVISA on Ubuntu]]
+- [[https://d.lij.uno/linux-pyvisa-v1.html][Lijun -- Control Lab Instruments with PyVISA on Linux]]
+
+* Exact changes for /etc/nixos/configuration.nix
+
+Checked against your actual file. Your kernel is 6.18 and
+=config.boot.kernelPackages= already resolves to
+=linuxKernel.packages.linux_6_18=, which has a =linux-gpib= module
+(confirmed via =nix-env -qaP=), so =config.boot.kernelPackages.linux-gpib=
+below is correct as-is -- no need to pin a kernel package explicitly.
+
+1. Add a GPIB kernel module line (new top-level key, put it anywhere
+   before the closing brace, e.g. right after the =boot.loader= block):
+
+#+begin_src nix
+  boot.extraModulePackages = [ config.boot.kernelPackages.linux-gpib ];
+#+end_src
+
+2. Add =dialout= to your user's groups (line 64) -- needed for both
+   the GPIB USB device node and the =/dev/ttyUSB*= serial devices:
+
+#+begin_src nix
+      extraGroups = [ "networkmanager" "wheel" "dialout" ];
+#+end_src
+
+3. Add =linux-gpib= (userspace lib + =gpib_config= tool) to
+   =environment.systemPackages= (around line 74, next to the other
+   top-level packages, not inside the =python3.withPackages= call):
+
+#+begin_src nix
+    linux-gpib
+#+end_src
+
+4. Extend the existing =python3.withPackages= block (lines 107-111)
+   with the four Python packages confirmed in nixpkgs:
+
+#+begin_src nix
+    (python3.withPackages (python-pkgs: with python-pkgs; [
+      pandas
+      requests
+      matplotlib
+      pyserial
+      pyvisa
+      pyvisa-py
+      gpib-ctypes
+    ]))
+#+end_src
+
+5. Write =/etc/gpib.conf= declaratively (new top-level key, anywhere
+   at the top level of the config):
+
+#+begin_src nix
+  environment.etc."gpib.conf".text = ''
+    interface {
+      minor = 0
+      board_type = "ni_usb_b"
+      name = "gpib0"
+    }
+  '';
+#+end_src
+
+After adding all of the above, run =sudo nixos-rebuild switch=, then
+log out/in (or reboot) so the =dialout= group membership takes
+effect, and plug in both USB devices before checking =ls /dev/ttyUSB*=
+and =gpib_config -v=.
+
+** Not expressible in configuration.nix: =eaps2000=
+
+Unlike the other four Python packages, =eaps2000= is *not* in
+nixpkgs (confirmed -- no hits in =nix-env -qaP '.*eaps.*'=). It's a
+small pure-pyserial wrapper with no compiled parts, so the simplest
+route is a venv rather than writing a Nix derivation for it:
+
+#+begin_src sh
+python3 -m venv ~/.venvs/daq --system-site-packages
+source ~/.venvs/daq/bin/activate
+pip install eaps2000
+#+end_src
+
+=--system-site-packages= lets the venv see the =pyserial=/=pyvisa=/
+=gpib-ctypes= installed via =configuration.nix= above, so only
+=eaps2000= itself needs to come from pip. Run =new_collector.py=
+with that venv's Python.
